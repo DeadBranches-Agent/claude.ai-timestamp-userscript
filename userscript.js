@@ -2,7 +2,7 @@
 // @name         Claude with TimeStamp
 // @name:en      Claude with TimeStamp
 // @name:pt-BR   Claude com TimeStamp
-// @namespace    https://greasyfork.org/scripts/claude-with-timestamp
+// @namespace    https://github.com/DeadBranches/claude.ai-timestamp-userscript/r
 // @version      1.2.0
 // @description  Display timestamps on Claude.ai messages. Original author: Pedrero - Found at: https://update.greasyfork.org/scripts/573050/Claude%20with%20TimeStamp.user.js
 // @author       
@@ -12,8 +12,8 @@
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @run-at       document-idle
-// @downloadURL https://update.greasyfork.org/scripts/573050/Claude%20with%20TimeStamp.user.js
-// @updateURL https://update.greasyfork.org/scripts/573050/Claude%20with%20TimeStamp.meta.js
+// @downloadURL https://github.com/DeadBranches/claude.ai-timestamp-userscript/releases/latest/download/userscript.js
+// @updateURL https://github.com/DeadBranches/claude.ai-timestamp-userscript/releases/latest/download/userscript.js
 // ==/UserScript==
 
 (function () {
