@@ -3,7 +3,7 @@
 // @name:en      Claude with TimeStamp
 // @name:pt-BR   Claude com TimeStamp
 // @namespace    https://github.com/DeadBranches/claude.ai-timestamp-userscript/r
-// @version      1.2.0
+// @version      1.3.0
 // @description  Display timestamps on Claude.ai messages. Original author: Pedrero - Found at: https://update.greasyfork.org/scripts/573050/Claude%20with%20TimeStamp.user.js
 // @author       
 // @license      MIT
@@ -11,6 +11,7 @@
 // @grant        GM_addStyle
 // @grant        GM_setValue
 // @grant        GM_getValue
+// @grant        GM_setClipboard
 // @run-at       document-idle
 // @downloadURL https://github.com/DeadBranches/claude.ai-timestamp-userscript/releases/latest/download/userscript.js
 // @updateURL https://github.com/DeadBranches/claude.ai-timestamp-userscript/releases/latest/download/userscript.js
@@ -23,6 +24,8 @@
         format: '{yyyy}-{MM}-{dd} {HH}:{mm}',
         interval: 2000,
         className: 'cwd-timestamp',
+        tags: ['RTA', 'PASSPORT', 'PHARMA', 'SKILL', 'RECO'],
+        tagFormat: '{date} [{tag}]',
     };
 
     function fmt(isoString) {
@@ -35,6 +38,20 @@
             .replace('{HH}',   pad(d.getHours()))
             .replace('{mm}',   pad(d.getMinutes()))
             .replace('{ss}',   pad(d.getSeconds()));
+    }
+
+    function fmtDate(isoString) {
+        const d = new Date(isoString);
+        const pad = (n, l = 2) => String(n).padStart(l, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
+    function copyText(text) {
+        if (typeof GM_setClipboard === 'function') {
+            GM_setClipboard(text);
+        } else if (navigator.clipboard) {
+            navigator.clipboard.writeText(text).catch(() => {});
+        }
     }
 
     async function getOrgUuid() {
@@ -85,6 +102,8 @@
         span.className = CFG.className;
         span.textContent = fmt(isoString);
         span.dataset.sender = sender;
+        span.dataset.iso = isoString;
+        span.title = 'Tap to copy date';
 
         // Injeta antes do primeiro filho real (div.mb-1), fora de qualquer container oculto
         const firstChild = el.firstElementChild;
@@ -94,6 +113,79 @@
             el.appendChild(span);
         }
     }
+
+    let popover = null;
+    let popoverCloseTimer = null;
+
+    function closePopover() {
+        clearTimeout(popoverCloseTimer);
+        if (popover) {
+            popover.remove();
+            popover = null;
+        }
+    }
+
+    function openPopover(anchor, dateStr) {
+        closePopover();
+
+        popover = document.createElement('div');
+        popover.className = 'cwd-tag-popover';
+
+        const header = document.createElement('div');
+        header.className = 'cwd-tag-popover-header';
+        header.textContent = `${dateStr} copied ✓ — pick a tag`;
+        popover.appendChild(header);
+
+        const list = document.createElement('div');
+        list.className = 'cwd-tag-popover-list';
+        for (const tag of CFG.tags) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'cwd-tag-btn';
+            btn.textContent = tag;
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                copyText(CFG.tagFormat.replace('{date}', dateStr).replace('{tag}', tag));
+                btn.textContent = 'Copied ✓';
+                btn.classList.add('cwd-tag-btn-done');
+                popoverCloseTimer = setTimeout(closePopover, 600);
+            });
+            list.appendChild(btn);
+        }
+        popover.appendChild(list);
+
+        document.body.appendChild(popover);
+
+        // Position near the anchor, clamped to the viewport
+        const rect = anchor.getBoundingClientRect();
+        const pw = popover.offsetWidth;
+        const ph = popover.offsetHeight;
+        let left = rect.left;
+        let top = rect.bottom + 6;
+        if (left + pw > window.innerWidth - 8)  left = window.innerWidth - pw - 8;
+        if (left < 8) left = 8;
+        if (top + ph > window.innerHeight - 8)  top = rect.top - ph - 6;
+        if (top < 8) top = 8;
+        popover.style.left = `${left}px`;
+        popover.style.top = `${top}px`;
+    }
+
+    document.addEventListener('click', (e) => {
+        const stamp = e.target.closest('.' + CFG.className);
+        if (stamp && stamp.dataset.iso) {
+            e.stopPropagation();
+            const dateStr = fmtDate(stamp.dataset.iso);
+            copyText(dateStr);
+            openPopover(stamp, dateStr);
+        } else if (popover && !popover.contains(e.target)) {
+            closePopover();
+        }
+    }, true);
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closePopover();
+    });
+    window.addEventListener('scroll', closePopover, true);
 
     let lastConvUuid = null;
     let cachedMessages = [];
@@ -129,6 +221,7 @@
     GM_addStyle(`
         .cwd-timestamp {
             display: block;
+            width: fit-content;
             font-size: 0.72em;
             color: #888;
             margin-bottom: 4px;
@@ -137,14 +230,62 @@
             letter-spacing: 0.02em;
             user-select: none;
             opacity: 0.7;
-            pointer-events: none;
+            pointer-events: auto;
+            cursor: pointer;
+        }
+        .cwd-timestamp:hover {
+            opacity: 1;
+            text-decoration: underline dotted;
         }
         .cwd-timestamp[data-sender="human"] {
             text-align: right;
+            margin-left: auto;
             padding-right: 4px;
         }
         .cwd-timestamp[data-sender="assistant"] {
             text-align: left;
+            margin-right: auto;
+        }
+        .cwd-tag-popover {
+            position: fixed;
+            z-index: 999999;
+            background: #2a2a2a;
+            color: #eee;
+            border: 1px solid #555;
+            border-radius: 10px;
+            padding: 8px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+            font-family: ui-monospace, monospace;
+            font-size: 13px;
+        }
+        .cwd-tag-popover-header {
+            font-size: 11px;
+            color: #9a9a9a;
+            margin: 0 2px 6px;
+            white-space: nowrap;
+        }
+        .cwd-tag-popover-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .cwd-tag-btn {
+            min-height: 36px;
+            padding: 6px 12px;
+            border: 1px solid #666;
+            border-radius: 8px;
+            background: #3a3a3a;
+            color: #eee;
+            font-family: inherit;
+            font-size: 13px;
+            cursor: pointer;
+        }
+        .cwd-tag-btn:hover {
+            background: #4a4a4a;
+        }
+        .cwd-tag-btn-done {
+            background: #2e5c34;
+            border-color: #4c8c55;
         }
     `);
 
